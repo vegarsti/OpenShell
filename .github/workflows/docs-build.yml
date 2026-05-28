@@ -1,0 +1,55 @@
+name: Docs Build
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "fern/**"
+      - "mise.toml"
+      - "tasks/docs.toml"
+      - ".github/workflows/docs-build.yml"
+      - ".github/workflows/branch-docs.yml"
+      - ".github/workflows/release-tag.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-publish:
+    name: Build and Publish Fern Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24"
+
+      - name: Install Fern CLI
+        run: |
+          FERN_VERSION=$(node -p "require('./fern/fern.config.json').version")
+          npm install -g "fern-api@${FERN_VERSION}"
+
+      - name: Validate docs
+        working-directory: ./fern
+        run: fern check
+
+      - name: Build and publish docs
+        env:
+          FERN_TOKEN: ${{ secrets.FERN_TOKEN }}
+        working-directory: ./fern
+        run: |
+          if [ -z "${FERN_TOKEN:-}" ]; then
+            echo "::error::FERN_TOKEN is required to build and publish Fern docs."
+            exit 1
+          fi
+          fern generate --docs
